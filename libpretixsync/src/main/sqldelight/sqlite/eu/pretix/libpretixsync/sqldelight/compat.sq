@@ -85,11 +85,12 @@ FROM OrderPosition
 LEFT JOIN orders ON OrderPosition.order_ref = orders.id
 LEFT JOIN Item ON OrderPosition.item = Item.id
 WHERE (
-    UPPER(OrderPosition.secret) LIKE :queryStartsWith
-    OR UPPER(OrderPosition.attendee_name) LIKE :queryContains
+    UPPER(OrderPosition.attendee_name) LIKE :queryContains
     OR UPPER(OrderPosition.attendee_email) LIKE :queryContains
     OR UPPER(orders.email) LIKE :queryContains
-    OR UPPER(orders.code) LIKE :queryStartsWith
+    -- Surfaces orders whose invoice (customer) name matches. As the name lives inside the order
+    -- JSON, this is intentionally broad; the exact field match is enforced afterwards in code.
+    OR UPPER(orders.json_data) LIKE :queryContains
 )
 AND (
     CASE WHEN (:use_event_filter) THEN (orders.event_slug IN :event_filter) ELSE 0 END
