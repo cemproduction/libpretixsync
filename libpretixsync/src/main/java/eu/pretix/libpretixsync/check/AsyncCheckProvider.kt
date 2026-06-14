@@ -1660,7 +1660,6 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
         }
 
         val positions = db.compatQueries.searchOrderPosition(
-            queryStartsWith = "$query%",
             queryContains = "%$query%",
             use_event_filter = useEventFilter,
             event_filter = eventFilter,
@@ -1680,9 +1679,9 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             .executeAsList()
             .map { it.toModel() }
 
-        // TODO: search invoice_address?
         for (position in positions) {
-            val order = db.orderQueries.selectById(position.orderId).executeAsOne().toModel()
+            val orderRow = db.orderQueries.selectById(position.orderId).executeAsOne()
+            val order = orderRow.toModel()
             val item = db.itemQueries.selectById(position.itemId).executeAsOne().toModel()
             val sr = TicketCheckProvider.SearchResult()
             sr.ticket = item.internalName
@@ -1700,6 +1699,7 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
                 sr.variation = variation.stringValue
             }
             sr.attendee_name = position.attendeeName
+            sr.orderName = extractContactName(orderRow.json_data)
             sr.seat = position.seatName
             sr.orderCode = order.code
             sr.positionId = position.positionId
@@ -1733,6 +1733,14 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             }
             sr.isRequireAttention = require_attention
             sr.position = JSONObject(db.orderPositionQueries.selectById(position.id).executeAsOne().json_data)
+
+            // The query above is intentionally broad (it also matches the whole order JSON to find
+            // the invoice name). Restrict the result to matches on attendee name, customer name or
+            // email only.
+            val attendeeEmail = sr.position?.optString("attendee_email")?.ifBlank { null }
+            if (!matchesNameOrEmailQuery(query, sr.attendee_name, sr.orderName, attendeeEmail, orderRow.email)) {
+                continue
+            }
             results.add(sr)
         }
         return results

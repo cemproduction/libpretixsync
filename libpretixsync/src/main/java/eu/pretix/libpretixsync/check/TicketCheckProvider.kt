@@ -137,6 +137,7 @@ interface TicketCheckProvider {
         var ticket: String? = null
         var variation: String? = null
         var attendee_name: String? = null
+        var orderName: String? = null
         var seat: String? = null
         var orderCode: String? = null
         var positionId: Long? = null
@@ -152,6 +153,7 @@ interface TicketCheckProvider {
             ticket = r.ticket
             variation = r.variation
             attendee_name = r.attendee_name
+            orderName = r.orderName
             seat = r.seat
             orderCode = r.orderCode
             positionId = r.positionId
@@ -208,4 +210,45 @@ interface TicketCheckProvider {
     fun status(eventSlug: String, listId: Long): StatusResult?
 
     fun setSentry(sentry: SentryInterface)
+}
+
+/**
+ * Extracts the order contact name from a raw order JSON.
+ *
+ * In pretix, the name entered next to the email in the checkout contact form is collected by the
+ * `InvoiceNameForm` (a reduced `InvoiceAddressForm`) and stored on the order's `invoice_address`,
+ * as either the computed `name` or the `name_parts.full_name`.
+ *
+ * Returns `null` if no name is present.
+ */
+internal fun extractContactName(orderJson: String?): String? {
+    if (orderJson.isNullOrBlank()) return null
+    return try {
+        val invoiceAddress = JSONObject(orderJson).optJSONObject("invoice_address") ?: return null
+        val name = invoiceAddress.optString("name").ifBlank { null }
+        name ?: invoiceAddress.optJSONObject("name_parts")?.optString("full_name")?.ifBlank { null }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/**
+ * Normalizes a string for searching: strips diacritics (so "Müller" matches "Muller") and
+ * upper-cases it, making comparisons both case- and accent-insensitive.
+ */
+private fun normalizeForSearch(value: String): String {
+    val decomposed = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+    return decomposed.replace("\\p{Mn}+".toRegex(), "").uppercase(Locale.getDefault())
+}
+
+/**
+ * Returns `true` if [query] is contained in any of the given [fields], ignoring case and accents.
+ *
+ * Used to restrict the ticket search to names and email addresses only, so that order codes,
+ * ticket secrets, product names or other data do not produce matches.
+ */
+internal fun matchesNameOrEmailQuery(query: String, vararg fields: String?): Boolean {
+    val q = normalizeForSearch(query.trim())
+    if (q.isEmpty()) return true
+    return fields.any { !it.isNullOrEmpty() && normalizeForSearch(it).contains(q) }
 }
