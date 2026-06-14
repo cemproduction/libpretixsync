@@ -379,6 +379,10 @@ class OnlineCheckProvider(
                     sr.seat = res.getJSONObject("seat").getString("name")
                 }
                 sr.orderCode = res.optString("order")
+                // The search response does not include the invoice address, so the contact name
+                // and order email are taken from the locally synced order (if available).
+                val localOrder = db.orderQueries.selectByCode(sr.orderCode).executeAsOneOrNull()
+                sr.orderName = localOrder?.let { extractContactName(it.json_data) }
                 sr.positionId = res.optLong("positionid")
                 sr.secret = res.optString("secret")
                 sr.isRedeemed = res.getJSONArray("checkins").length() > 0
@@ -392,6 +396,13 @@ class OnlineCheckProvider(
                 }
                 sr.isRequireAttention = res.optBoolean("require_attention", false)
                 sr.position = res
+
+                // The server search also matches order codes and ticket secrets. Keep only results
+                // that match an attendee name, the customer (invoice) name or an email address.
+                val attendeeEmail = if (!res.isNull("attendee_email")) res.optString("attendee_email") else null
+                if (!matchesNameOrEmailQuery(query, sr.attendee_name, sr.orderName, attendeeEmail, localOrder?.email)) {
+                    continue
+                }
                 results.add(sr)
             }
             results
