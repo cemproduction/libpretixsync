@@ -436,8 +436,18 @@ class OnlineCheckProvider(
 
                 // The server search also matches order codes and ticket secrets. Keep only results
                 // that match an attendee name, the customer (invoice) name or an email address.
-                val attendeeEmail = if (!res.isNull("attendee_email")) res.optString("attendee_email") else null
-                if (!matchesNameOrEmailQuery(query, sr.attendee_name, sr.orderName, attendeeEmail, localOrder?.email)) {
+                val attendeeEmail = if (!res.isNull("attendee_email")) res.optString("attendee_email").ifBlank { null } else null
+                sr.email = localOrder?.email?.ifBlank { null } ?: attendeeEmail
+                val matches = if (localOrder != null) {
+                    matchesNameOrEmailQuery(query, sr.attendee_name, sr.orderName, attendeeEmail, localOrder.email)
+                } else {
+                    // Order not synced to this device, so its customer name and email are unknown
+                    // here. Trust the server's match unless only the order code or secret explains it.
+                    val q = query.trim()
+                    matchesNameOrEmailQuery(query, sr.attendee_name, attendeeEmail) ||
+                        !(sr.orderCode?.startsWith(q, ignoreCase = true) == true || sr.secret?.startsWith(q, ignoreCase = true) == true)
+                }
+                if (!matches) {
                     continue
                 }
                 results.add(sr)

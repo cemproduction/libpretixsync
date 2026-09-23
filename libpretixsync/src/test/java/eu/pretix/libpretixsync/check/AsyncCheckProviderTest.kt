@@ -1142,11 +1142,15 @@ class AsyncCheckProviderTest : BaseDatabaseTest() {
         assertTrue(srList.isNotEmpty())
         assertEquals(1, srList.filter { it.secret == "kfndgffgyw4tdgcacx6bb3bgemq69cxj" }.size)
 
-        // Sorted by attendee name, unnamed tickets last
-        val names = srList.map { it.attendee_name?.ifEmpty { null } }
-        val named = names.takeWhile { it != null }.map { it!!.uppercase() }
-        assertEquals(named.sorted(), named)
+        // Sorted by attendee name, unnamed (or whitespace-only) tickets last
+        val names = srList.map { it.attendee_name?.ifBlank { null } }
+        val named = names.takeWhile { it != null }.map { it!!.trim() }
+        val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }
+        assertEquals(named.sortedWith(collator), named)
         assertTrue(names.drop(named.size).all { it == null })
+
+        // The customer email is filled in for display
+        assertEquals("holmesConnie@kelly.com".lowercase(), srList.first { it.secret == "kfndgffgyw4tdgcacx6bb3bgemq69cxj" }.email?.lowercase())
 
         // Pages do not overlap
         val page2 = p!!.search(mapOf("demo" to 1L), "", 2)

@@ -130,6 +130,8 @@ interface TicketCheckProvider {
         var variation: String? = null
         var attendee_name: String? = null
         var orderName: String? = null
+        /** Customer (order) email, or the attendee's email if the order has none. */
+        var email: String? = null
         var seat: String? = null
         var orderCode: String? = null
         var positionId: Long? = null
@@ -146,6 +148,7 @@ interface TicketCheckProvider {
             variation = r.variation
             attendee_name = r.attendee_name
             orderName = r.orderName
+            email = r.email
             seat = r.seat
             orderCode = r.orderCode
             positionId = r.positionId

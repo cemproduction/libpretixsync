@@ -20,6 +20,7 @@ import eu.pretix.libpretixsync.models.OrderPosition as OrderPositionModel
 import eu.pretix.libpretixsync.models.Question
 import eu.pretix.libpretixsync.models.QueuedCheckIn
 import eu.pretix.libpretixsync.models.db.toModel
+import eu.pretix.libpretixsync.sqldelight.SearchOrderPositionNames
 import eu.pretix.libpretixsync.sqldelight.SyncDatabase
 import eu.pretix.libpretixsync.utils.cleanInput
 import eu.pretix.libpretixsync.utils.codec.binary.Base64
@@ -36,6 +37,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.lang.Exception
 import java.nio.charset.Charset
+import java.text.Collator
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -1302,7 +1304,7 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             true
         }
 
-        val positions = db.compatQueries.searchOrderPosition(
+        val matches = db.compatQueries.searchOrderPositionNames(
             queryContains = "%$query%",
             use_event_filter = useEventFilter,
             event_filter = eventFilter,
@@ -1316,13 +1318,22 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             all_filter_events = allFilterEvents,
             all_filter_items = allFilterItems,
             all_filter_subevents = allFilterSubEvents,
-            limit = 50L,
-            offset = 50L * (page - 1L),
-        )
-            .executeAsList()
-            .map { it.toModel() }
+        ).executeAsList()
 
-        for (position in positions) {
+        // Always sorted by attendee name (accent-aware, so "Émilie" files under E), unnamed tickets
+        // last. Done here rather than in SQL, which can only compare accented letters bytewise.
+        val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+        val positions = matches
+            .sortedWith(
+                compareBy<SearchOrderPositionNames> { it.attendee_name.isNullOrBlank() }
+                    .thenComparing({ it.attendee_name?.trim().orEmpty() }, collator)
+                    .thenBy { it.id }
+            )
+            .drop(50 * (page - 1))
+            .take(50)
+            .map { it.attendee_name to db.orderPositionQueries.selectById(it.id).executeAsOne().toModel() }
+
+        for ((attendeeName, position) in positions) {
             val orderRow = db.orderQueries.selectById(position.orderId).executeAsOne()
             val order = orderRow.toModel()
             val item = db.itemQueries.selectById(position.itemId).executeAsOne().toModel()
@@ -1341,7 +1352,8 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             if (variation != null) {
                 sr.variation = variation.stringValue
             }
-            sr.attendee_name = position.attendeeName
+            // Read from the row: the model's getter throws for tickets without a name.
+            sr.attendee_name = attendeeName
             sr.orderName = extractContactName(orderRow.json_data)
             sr.seat = position.seatName
             sr.orderCode = order.code
@@ -1381,6 +1393,7 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
             // the invoice name). Restrict the result to matches on attendee name, customer name or
             // email only.
             val attendeeEmail = sr.position?.optString("attendee_email")?.ifBlank { null }
+            sr.email = orderRow.email?.ifBlank { null } ?: attendeeEmail
             if (!matchesNameOrEmailQuery(query, sr.attendee_name, sr.orderName, attendeeEmail, orderRow.email)) {
                 continue
             }

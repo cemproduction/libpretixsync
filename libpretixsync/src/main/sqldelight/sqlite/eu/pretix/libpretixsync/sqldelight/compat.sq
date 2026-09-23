@@ -79,8 +79,9 @@ truncateAllTables {
     DELETE FROM TicketLayout;
 }
 
-searchOrderPosition:
-SELECT OrderPosition.*
+-- Only ids and names: the caller sorts the matches by name and loads just the requested page.
+searchOrderPositionNames:
+SELECT OrderPosition.id, OrderPosition.attendee_name
 FROM OrderPosition
 LEFT JOIN orders ON OrderPosition.order_ref = orders.id
 LEFT JOIN Item ON OrderPosition.item = Item.id
@@ -98,10 +99,7 @@ AND (
     OR CASE WHEN (:use_event_subevent_filter) THEN (orders.event_slug IN :event_subevent_filter_events AND OrderPosition.subevent_id IN :event_subevent_filter_subevents) ELSE 0 END
     OR CASE WHEN (:use_all_filter) THEN (orders.event_slug IN :all_filter_events AND OrderPosition.item IN :all_filter_items AND OrderPosition.subevent_id IN :all_filter_subevents) ELSE 0 END
 )
--- Alphabetical by attendee name, unnamed tickets last, so the list is stable across pages.
-ORDER BY COALESCE(OrderPosition.attendee_name, '') = '', UPPER(OrderPosition.attendee_name), OrderPosition.id
-LIMIT :limit
-OFFSET :offset;
+ORDER BY OrderPosition.id;
 
 countOrderPositionForStatus:
 -- TODO: Check if DISTINCT is required here
