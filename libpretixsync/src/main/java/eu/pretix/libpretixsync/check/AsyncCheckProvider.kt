@@ -1215,7 +1215,8 @@ class AsyncCheckProvider(private val config: ConfigStore, private val db: SyncDa
         val query = query.uppercase(Locale.getDefault())
         sentry.addBreadcrumb("provider.search", "offline search started")
         val results: MutableList<TicketCheckProvider.SearchResult> = ArrayList()
-        if (query.length < 4) {
+        // An empty query lists every ticket (browsing); a non-empty one needs at least 4 characters.
+        if (query.isNotEmpty() && query.length < 4) {
             return results
         }
 

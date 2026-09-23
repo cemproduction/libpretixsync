@@ -23,6 +23,7 @@ import java.util.ArrayList
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 
 class AsyncCheckProviderTest : BaseDatabaseTest() {
     private var configStore: FakeConfigStore? = null
@@ -1130,6 +1131,26 @@ class AsyncCheckProviderTest : BaseDatabaseTest() {
         val r = p!!.check(mapOf("demo" to 1L), "EFAKEyTSylQOgeKjuMPiTDxi5HXPuTVsx1qCli3IL0143gj0EZXOB9iQInANxRFJTt4Pf9nXnHdB91Qk/RN0L5AIBABSxw2TKFnSUNUCKAEAPAQA")
         assertEquals(TicketCheckProvider.CheckResult.Type.INVALID, r.type)
         assertEquals(db.queuedCheckInQueries.count().executeAsOne(), 0L)
+    }
+
+    @Test
+    @Throws(CheckException::class)
+    fun testSearchEmptyQueryListsAll() {
+        configStore!!.setAllow_search(true)
+
+        val srList = p!!.search(mapOf("demo" to 1L), "", 1)
+        assertTrue(srList.isNotEmpty())
+        assertEquals(1, srList.filter { it.secret == "kfndgffgyw4tdgcacx6bb3bgemq69cxj" }.size)
+
+        // Sorted by attendee name, unnamed tickets last
+        val names = srList.map { it.attendee_name?.ifEmpty { null } }
+        val named = names.takeWhile { it != null }.map { it!!.uppercase() }
+        assertEquals(named.sorted(), named)
+        assertTrue(names.drop(named.size).all { it == null })
+
+        // Pages do not overlap
+        val page2 = p!!.search(mapOf("demo" to 1L), "", 2)
+        assertTrue(page2.none { r -> srList.any { it.secret == r.secret } })
     }
 
     @Test
