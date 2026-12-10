@@ -991,9 +991,9 @@ class AsyncCheckProviderTest : BaseDatabaseTest() {
         var srList: List<TicketCheckProvider.SearchResult> = p!!.search(mapOf("demo" to 1L), "foo", 1)
         assertEquals(0, srList.size.toLong())
 
-        // Search by secret
+        // CEM: ticket secrets are not searchable, search covers names and email only
         srList = p!!.search(mapOf("demo" to 1L), "kFNDgffgyw4", 1)
-        assertEquals(1, srList.size.toLong())
+        assertEquals(0, srList.size.toLong())
         srList = p!!.search(mapOf("demo" to 1L), "baaaaar", 1)
         assertEquals(0, srList.size.toLong())
 
@@ -1009,13 +1009,16 @@ class AsyncCheckProviderTest : BaseDatabaseTest() {
         srList = p!!.search(mapOf("demo" to 1L), "holmesConnie@kelly.com", 1)
         assertEquals(3, srList.size.toLong())
 
-        // Search by order code
+        // CEM: order codes are not searchable either
         srList = p!!.search(mapOf("demo" to 1L), "AAAAA", 1)
         assertEquals(0, srList.size.toLong())
         srList = p!!.search(mapOf("demo" to 1L), "Vh3d3", 1)
-        assertEquals(3, srList.size.toLong())
+        assertEquals(0, srList.size.toLong())
 
-        val r = srList[0]
+        // Result details, reached through the order's email instead of its code. Results are
+        // sorted by name, so look them up rather than relying on upstream's order.
+        srList = p!!.search(mapOf("demo" to 1L), "holmesConnie@kelly.com", 1)
+        val r = srList.single { it.secret == "kfndgffgyw4tdgcacx6bb3bgemq69cxj" }
         assertEquals("Regular ticket", r.ticket)
         assertEquals(null, r.variation)
         assertEquals("Casey Flores", r.attendee_name)
@@ -1023,9 +1026,7 @@ class AsyncCheckProviderTest : BaseDatabaseTest() {
         assertEquals(false, r.isRedeemed)
         assertEquals(true, r.status == TicketCheckProvider.SearchResult.Status.PAID)
         assertEquals(true, r.isRequireAttention)
-        assertEquals("Merch", srList[1].ticket)
-        assertEquals(true, srList[1].isRedeemed)
-        assertEquals(false, srList[1].isRequireAttention)
+        assertTrue(srList.any { it.ticket == "Merch" && it.isRedeemed && !it.isRequireAttention })
     }
 
     @Test
